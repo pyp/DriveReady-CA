@@ -10,16 +10,29 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" integrity="sha512-z3gLpd7yknf1YoNbCzqRKc4qyor8gaKU1qmn+CShxbuBusANI9QpRohGBreCFkKxLhei6S9CQXFEbbKuqLg0DA==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="css/style.css">
     <link rel="shortcut icon" href="images/favicon.ico" type="image/x-icon">
+    <script src="js/common.js" defer></script>
     <script src="js/login.js" defer></script>
     <script src="https://js.hcaptcha.com/1/api.js" async defer></script>
 </head>
 <body>
-    <div class="login-container">
-        <a href="/">
-            <img src="images/logo.png" alt="logo" style="width: 150px; background-color: #fff; padding: 0 20px; border-radius: 45px; margin: 10px;" />
-        </a>
+    <div class="login-container auth-layout">
+        <aside class="auth-pitch">
+            <a href="/" class="auth-logo">
+                <img src="images/logo.png" alt="DriveReady home" />
+            </a>
+            <div class="auth-pitch-body">
+                <h1>Welcome back</h1>
+                <p>Pick up right where you left off.</p>
+                <ul>
+                    <li><i class="fas fa-check"></i>Lessons built for the California permit test</li>
+                    <li><i class="fas fa-check"></i>Practice tests with explanations</li>
+                    <li><i class="fas fa-check"></i>Free, with no credit card</li>
+                </ul>
+            </div>
+        </aside>
+        <main class="auth-panel">
         <div class="login-form">
-            <div class="login-content"> 
+            <div class="login-content">
                 <div class="text-center">
                     <h2 style="font-weight: 500;">Login</h2>
                 </div>
@@ -36,7 +49,7 @@
                         <input type="password" id="password" name="password" placeholder="●●●●●●●●●●" required>
                     </div>
                     <input type="hidden" id="hCaptchaAnswer" name="hCaptchaAnswer">
-                    <div id="captcha-box">
+                    <div id="captcha-box" data-loading="Loading captcha…">
                         <div class="h-captcha" data-sitekey="0118945c-0ffe-4032-8a6e-52904f344984" data-callback="onCaptchaSolved"></div>
                     </div>
                     <button type="submit" class="btn btn-card">Login</button>
@@ -50,6 +63,7 @@
                 </div>
             </div>
         </div>
+        </main>
     </div>
 </body>
 </html>

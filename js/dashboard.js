@@ -1,10 +1,14 @@
 document.addEventListener("DOMContentLoaded", function () {
+    if (!localStorage.getItem('jwt')) {
+        redirectToLogin();
+        return;
+    }
     validateJwt();
-    
+
     initializeNavigation();
     initializeSidebarCollapse();
-    initializeTestsDropdown();
-    initializeLessonsDropdown();
+    initializeDropdown('tests');
+    initializeDropdown('lessons');
     initializeLessonFilter();
     initializeLogoutButton();
 
@@ -21,7 +25,30 @@ let lessons = [];
 let currentTestId = 0;
 let selectedAnswers = {};
 
-let tests = [];
+const API = '/api'; // same origin in production; dev_server.py proxies it locally
+const NEVER = 'Jan 01, 0001'; // backend's formatting of a zero time, i.e. never worked on
+
+const isStarted = item => item.lastWorkedOn !== NEVER && item.lastWorkedOn !== 'N/A';
+const answeredCount = test => test.correctAnswers + test.incorrectAnswers;
+const scorePercent = test => answeredCount(test) > 0 ? Math.round((test.correctAnswers / answeredCount(test)) * 100) : 0;
+
+// Authenticated fetch. On an expired session it logs out and returns null.
+async function api(path, options = {}) {
+    const response = await fetch(API + path, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', 'Authorization': localStorage.getItem('jwt') }
+    });
+    if (response.status === 401) {
+        redirectToLogin();
+        return null;
+    }
+    return response;
+}
+
+function setButtonEnabled(button, enabled) {
+    button.classList.toggle('button-enabled', enabled);
+    button.classList.toggle('button-disabled', !enabled);
+}
 
 function bindQuestionNavigation() {
     document.querySelector('.next-question').addEventListener('click', nextQuestion);
@@ -43,7 +70,7 @@ function initializeNavigation() {
             hideQuestions();
             hideLessons();
             hideTests();
-            
+
             showSection(sectionId, true);
             setActiveLink(this);
         });
@@ -56,7 +83,7 @@ function initializeLessonsInteraction() {
     lessons.forEach(row => {
         row.addEventListener("click", function() {
             const lessonId = this.cells[0].innerText;
-            fetchLesson(lessonId); 
+            fetchLesson(lessonId);
         });
     });
 }
@@ -66,7 +93,7 @@ function initializeTestsInteraction() {
     testRows.forEach(row => {
         row.addEventListener("click", function() {
             const testId = this.cells[0].innerText;
-            fetchTestQuestions(testId); 
+            fetchTestQuestions(testId);
         });
     });
 }
@@ -98,7 +125,7 @@ function showSection(sectionId, load) {
             const contentContainer = section.querySelector('.dash-container') || section.querySelector('.lessons-container') || section.querySelector('.tests-container');
             if (contentContainer) {
                 contentContainer.style.display = 'none';
-            } 
+            }
 
             section.style.display = 'block';
         } else {
@@ -120,21 +147,14 @@ function showSection(sectionId, load) {
 
 function loadDashboard() {
     setTimeout(() => {
-        const sections = document.querySelectorAll('#dashboard');
-        if (sections.length > 1) {
-            const dashboardSection = sections[1];
-            const dashContainer = dashboardSection.querySelector('.dash-container');
-            console.log('Dashboard container:', dashContainer);
-            if (dashContainer) {
-                dashContainer.style.display = 'block';
-            } else {
-                console.error('Dashboard container element not found');
-            }
-            fetchDashboard();
-            hideLoader('dashboard');
+        const dashContainer = getSection('dashboard')?.querySelector('.dash-container');
+        if (dashContainer) {
+            dashContainer.style.display = 'block';
         } else {
-            console.error('Dashboard section element not found');
+            console.error('Dashboard container element not found');
         }
+        fetchDashboard();
+        hideLoader('dashboard');
     }, 1000);
 }
 
@@ -154,7 +174,7 @@ function animateRows(sectionId) {
             row.classList.add("show");
         }, index * 100);
     });
-    
+
 }
 
 function toggleSidebar(sidebar, button) {
@@ -173,8 +193,8 @@ function displayLesson(lesson) {
     putLessonData(lesson.ID)
     updateLessonHeader(lesson.ID, lesson);
     updateLessonNavigationState(lesson.ID);
-    
-    updateTestButton(); 
+
+    updateTestButton();
 }
 
 
@@ -184,7 +204,7 @@ function displayTestQuestions(lesson) {
     testContainer.style.display = "none";
     questionsContent.style.display = "block";
     updateQuestionHeader(lesson.ID, lesson.questions, lesson.selectedAnswers);
-    updateQuestionCounter(); 
+    updateQuestionCounter();
 }
 
 function hideQuestions() {
@@ -234,42 +254,28 @@ function updateLessonHeader(lessonId, lessonContent) {
 
     const informationContainer = document.querySelector('.information-container');
     const informationContent = informationContainer.querySelector('.information-content');
-    informationContent.innerHTML = ''; 
+    informationContent.innerHTML = '';
+    // Image overlays live on <body>; drop the previous lesson's so they don't pile up.
+    document.querySelectorAll('.lesson-image-overlay').forEach(overlay => overlay.remove());
 
-    let ul = null;  
+    let ul = null;
 
     lessonContent.information.forEach(block => {
-        if (block.type !== 'bullet' && ul !== null) {
+        if (block.type !== 'bullet') {
             ul = null;
         }
 
+        const TEXT_TAGS = { text: 'p', bold: 'b', title: 'h2', underline: 'u' };
+        if (TEXT_TAGS[block.type]) {
+            const el = document.createElement(TEXT_TAGS[block.type]);
+            if (block.type === 'underline') el.style.fontWeight = 'bold';
+            el.textContent = block.content;
+            informationContent.appendChild(el);
+            return;
+        }
+
         switch (block.type) {
-            case 'text':
-                const p = document.createElement('p');
-                p.textContent = block.content;
-                informationContent.appendChild(p);
-                break;
-
-            case 'bold':
-                const b = document.createElement('b');
-                b.textContent = block.content;
-                informationContent.appendChild(b);
-                break;
-
-            case 'title':
-                const h2 = document.createElement('h2');
-                h2.textContent = block.content;
-                informationContent.appendChild(h2);
-                break;
-
-            case 'underline':
-                const u = document.createElement('u');
-                u.style.fontWeight = 'bold';
-                u.textContent = block.content;
-                informationContent.appendChild(u);
-                break;
-
-            case 'bullet':
+            case 'bullet': {
                 const li = document.createElement('li');
                 const parts = block.content.split(':');
 
@@ -290,7 +296,8 @@ function updateLessonHeader(lessonId, lessonContent) {
 
                 ul.appendChild(li);
                 break;
-            case 'image':
+            }
+            case 'image': {
                 const img = document.createElement('img');
                 img.src = block.src;
                 img.style.marginRight = '15px';
@@ -299,14 +306,15 @@ function updateLessonHeader(lessonId, lessonContent) {
                 img.style.transition = 'transform 0.3s ease-in-out, top 0.3s ease-in-out, left 0.3s ease-in-out';
                 img.style.cursor = 'pointer';
                 img.style.transformOrigin = 'center center'; // Always scale from the center
-                
+
                 const imgContainer = document.createElement('div');
                 imgContainer.style.marginBottom = '20px';
                 imgContainer.style.position = 'relative';
                 imgContainer.style.overflow = 'hidden';
-                
+
                 // Create overlay
                 const overlay = document.createElement('div');
+                overlay.className = 'lesson-image-overlay';
                 overlay.style.position = 'fixed';
                 overlay.style.top = '0';
                 overlay.style.left = '0';
@@ -317,10 +325,10 @@ function updateLessonHeader(lessonId, lessonContent) {
                 overlay.style.display = 'none';
                 overlay.style.cursor = 'pointer';
                 document.body.appendChild(overlay);
-                
+
                 img.addEventListener('click', () => {
                     const isExpanded = imgContainer.classList.toggle('expanded');
-                
+
                     if (isExpanded) {
                         const scaleFactor = window.innerWidth < 768 ? 1.3 : 3; // Scale factor for mobile vs. desktop
                         img.style.position = 'fixed'; // Fixed position to keep it centered
@@ -329,7 +337,7 @@ function updateLessonHeader(lessonId, lessonContent) {
                         img.style.transformOrigin = 'center center'; // Ensure scaling happens from the center
                         img.style.zIndex = '1000'; // Bring the image to the front
                         overlay.style.display = 'block'; // Show the overlay
-                        
+
                         // Animate the scaling separately
                         setTimeout(() => {
                             img.style.transition = 'transform 0.3s ease-in-out'; // Transition for scaling
@@ -345,7 +353,7 @@ function updateLessonHeader(lessonId, lessonContent) {
                         overlay.style.display = 'none';
                     }
                 });
-                
+
                 // Close expanded view by clicking the overlay
                 overlay.addEventListener('click', () => {
                     imgContainer.classList.remove('expanded');
@@ -354,9 +362,9 @@ function updateLessonHeader(lessonId, lessonContent) {
                     img.style.position = 'static';
                     overlay.style.display = 'none';
                 });
-            
+
                 imgContainer.appendChild(img);
-            
+
                 if (block.description) {
                     const imgDesc = document.createElement('p');
                     imgDesc.textContent = block.description;
@@ -364,13 +372,14 @@ function updateLessonHeader(lessonId, lessonContent) {
                 } else {
                     img.style.maxWidth = '250px';
                 }
-            
+
                 informationContent.appendChild(imgContainer);
-                break;       
+                break;
+            }
         }
     });
 
-    informationContainer.style.display = 'block';  
+    informationContainer.style.display = 'block';
 }
 
 
@@ -417,8 +426,8 @@ function loadQuestion(index) {
         if (question.answered) {
             li.style.pointerEvents = "none"; // Disable further clicks
             explanationDiv.style.display = 'block';  // Show explanation
-            
-            
+
+
             if (answer === question.correctAnswer) {
                 li.classList.add('correct');  // Correct answer
                 li.style.border = '2px solid green';  // Correct answer
@@ -437,7 +446,6 @@ function nextLesson() {
     if (currentLessonIndex < lessons.length - 1) {
         currentLessonIndex++;
         displayLesson(lessons[currentLessonIndex]);
-        updateTestButton(); 
     }
 }
 
@@ -445,14 +453,13 @@ function previousLesson() {
     if (currentLessonIndex > 0) {
         currentLessonIndex--;
         displayLesson(lessons[currentLessonIndex]);
-        updateTestButton(); 
     }
 }
 
 function nextQuestion() {
     if (!questions[currentQuestionIndex].answered) {
         showWarning("Please answer the question before proceeding.");
-        return;  
+        return;
     }
 
     if (currentQuestionIndex < questions.length - 1) {
@@ -472,21 +479,13 @@ function previousQuestion() {
 }
 
 function closeQuestions() {
-    const testsContainer = document.querySelector(".tests-container");
-    const questionsContent = document.querySelector(".questions-content");
-    testsContainer.style.display = "block";
-    questionsContent.style.display = "none";
-
+    hideQuestions();
     showLoader('tests');
     fetchTests();
 }
 
 function closeLesson() {
-    const lessonsContainer = document.querySelector(".lessons-container");
-    const informationContent = document.querySelector(".information-container");
-    lessonsContainer.style.display = "block";
-    informationContent.style.display = "none";
-
+    hideLessons();
     showLoader('lessons');
     fetchLessons();
 }
@@ -494,18 +493,8 @@ function closeLesson() {
 
 async function validateJwt() {
     try {
-        const response = await fetch("https://driveready.org/api/jwt", {
-            method: 'GET', 
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': localStorage.getItem('jwt')
-            }
-        });
-        
-        if (!response.ok) { 
-            redirectToLogin();
-            return
-        }
+        const response = await api('/jwt');
+        if (response && !response.ok) redirectToLogin();
     } catch (error) {
         console.error('Error validating JWT token:', error);
     }
@@ -513,26 +502,12 @@ async function validateJwt() {
 
 async function fetchLesson(lessonId) {
     try {
-        const response = await fetch(`https://driveready.org/api/lessons/${lessonId}`, {
-            method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': localStorage.getItem('jwt')
-            }
-        });
-
+        const response = await api(`/lessons/${lessonId}`);
+        if (!response) return;
         if (response.ok) {
-            const lesson = await response.json();
-            console.log("found lesson", lesson);
-            displayLesson(lesson);
+            displayLesson(await response.json());
         } else {
-            const errorData = await response.json();
-            if (errorData.error === "Invalid or expired JWT token.") {
-                redirectToLogin();
-                return;
-            } else {
-                console.error('Error:', errorData.error);
-            }
+            console.error('Error:', (await response.json()).error);
         }
     } catch (error) {
         console.error('Error fetching lesson questions:', error);
@@ -542,56 +517,18 @@ async function fetchLesson(lessonId) {
 
 async function fetchTestQuestions(lessonId) {
     try {
-        const response = await fetch(`https://driveready.org/api/tests/${lessonId}`, {
-            method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': localStorage.getItem('jwt')
-            }
-        });
-
-        if (response.ok) {
-            const lesson = await response.json();
-            displayTestQuestions(lesson);
-        } else {
-            const errorData = await response.json();
-            if (errorData.error = "Invalid or expired JWT token." ) {
-                redirectToLogin();
-                return
-            }
-        }
+        const response = await api(`/tests/${lessonId}`);
+        if (response && response.ok) displayTestQuestions(await response.json());
     } catch (error) {
         console.error('Error fetching lesson questions:', error);
     }
 }
 
-async function putTestData(lessonId, questionId, userAnswer) {
-    const payload = {
-        lessonId: lessonId,
-        question: questionId,
-        userAnswer: userAnswer
-    };
-
+async function putProgress(path, payload) {
     try {
-        const response = await fetch(`https://driveready.org/api/tests`, {
-            method: 'PUT',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': localStorage.getItem('jwt')
-            },
-            body: JSON.stringify(payload)
-        });
-
-        if (response.ok) {
-            const data = await response.json();
-        } else {
+        const response = await api(path, { method: 'PUT', body: JSON.stringify(payload) });
+        if (response && !response.ok) {
             const errorData = await response.json();
-
-            if (errorData.error = "Invalid or expired JWT token." ) {
-                redirectToLogin();
-                return
-            }
-            
             showWarning("Error: " + (errorData.error || "An error occurred while updating lesson data."));
         }
     } catch (error) {
@@ -599,80 +536,32 @@ async function putTestData(lessonId, questionId, userAnswer) {
     }
 }
 
-async function putLessonData(lessonId) {
-    const payload = {
-        lessonId: lessonId,
-    };
+const putTestData = (lessonId, question, userAnswer) => putProgress('/tests', { lessonId, question, userAnswer });
+const putLessonData = lessonId => putProgress('/lessons', { lessonId });
 
-    try {
-        const response = await fetch(`https://driveready.org/api/lessons`, {
-            method: 'PUT',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': localStorage.getItem('jwt')
-            },
-            body: JSON.stringify(payload)
-        });
-
-        if (response.ok) {
-            const data = await response.json();
-        } else {
-            const errorData = await response.json();
-
-            if (errorData.error = "Invalid or expired JWT token." ) {
-                redirectToLogin();
-                return
-            }
-            
-            showWarning("Error: " + (errorData.error || "An error occurred while updating lesson data."));
-        }
-    } catch (error) {
-        showWarning("Error: " + error.message);
-    }
-}
+// Lessons that end a chapter and unlock that chapter's test.
+const TEST_LESSONS = ['1C', '2E', '3E', '4D', '5D', '6C', '7D', '8D', '9E', '10D', '11D', '12E', '13F', '14D', '15C'];
 
 function updateTestButton() {
     const testButton = document.querySelector('.take-test-button');
     const currentLesson = lessons[currentLessonIndex];
-    
-    const testLessons = [
-        '1C',
-        '2E',
-        '3E',
-        '4D',
-        '5D',
-        '6C',
-        '7D',
-        '8D',
-        '9E',
-        '10D',
-        '11D',
-        '12E',
-        '13F',
-        '14D',
-        '15C'
 
-    ];
-
+    // Replace the node to drop the previous lesson's click listener.
     const newTestButton = testButton.cloneNode(true);
     testButton.parentNode.replaceChild(newTestButton, testButton);
 
-    for (let i = 0; i < testLessons.length; i++) {
-        if (testLessons[i] == currentLesson.ID) {
-            const lessonNumber = currentLesson.ID.split(/[^0-9]/)[0];
-
-            newTestButton.style.display = 'block';
-            newTestButton.textContent = `Take Lesson ${lessonNumber} Test`;
-
-            newTestButton.addEventListener('click', function(event) {
-                event.preventDefault();
-                navigateToTest(lessonNumber);
-            });
-            return;
-        } else {
-            newTestButton.style.display = 'none';
-        }
+    if (!TEST_LESSONS.includes(currentLesson.ID)) {
+        newTestButton.style.display = 'none';
+        return;
     }
+
+    const lessonNumber = currentLesson.ID.split(/[^0-9]/)[0];
+    newTestButton.style.display = 'block';
+    newTestButton.textContent = `Take Lesson ${lessonNumber} Test`;
+    newTestButton.addEventListener('click', function(event) {
+        event.preventDefault();
+        navigateToTest(lessonNumber);
+    });
 }
 
 function updateGoToLessonButton() {
@@ -692,7 +581,6 @@ function updateGoToLessonButton() {
     newGoToLessonButton.addEventListener('click', function(event) {
         event.preventDefault();
         newGoToLessonButton.style.display = 'none';
-        console.log(nextLessonId);
         navigateToLesson(nextLessonId);
     });
 }
@@ -740,49 +628,19 @@ function updateLessonNavigationState(lessonId) {
     const nextButton = document.querySelector('.next-lesson');
     const prevButton = document.querySelector('.prev-lesson');
 
-    for (var i = 0; i < lessons.length; i++) {
-        if (lessonId == lessons[i].ID) {
-            currentLessonIndex = i
-            break
-        }
-    }
+    const index = lessons.findIndex(lesson => lesson.ID == lessonId);
+    if (index !== -1) currentLessonIndex = index;
 
-    if (currentLessonIndex >= lessons.length - 1) {
-        nextButton.classList.add('button-disabled');
-        nextButton.classList.remove('button-enabled');
-    } else {
-        nextButton.classList.remove('button-disabled');
-        nextButton.classList.add('button-enabled');
-    }
-
-    if (currentLessonIndex <= 0) {
-        prevButton.classList.add('button-disabled');
-        prevButton.classList.remove('button-enabled');
-    } else {
-        prevButton.classList.remove('button-disabled');
-        prevButton.classList.add('button-enabled');
-    }
+    setButtonEnabled(nextButton, currentLessonIndex < lessons.length - 1);
+    setButtonEnabled(prevButton, currentLessonIndex > 0);
 }
 
 function updateNavigationState() {
     const nextButton = document.querySelector('.next-question');
     const prevButton = document.querySelector('.prev-question');
 
-    if (currentQuestionIndex >= questions.length - 1 || !questions[currentQuestionIndex].answered) {
-        nextButton.classList.add('button-disabled');
-        nextButton.classList.remove('button-enabled');
-    } else {
-        nextButton.classList.remove('button-disabled');
-        nextButton.classList.add('button-enabled');
-    }
-
-    if (currentQuestionIndex <= 0) {
-        prevButton.classList.add('button-disabled');
-        prevButton.classList.remove('button-enabled');
-    } else {
-        prevButton.classList.remove('button-disabled');
-        prevButton.classList.add('button-enabled');
-    }
+    setButtonEnabled(nextButton, currentQuestionIndex < questions.length - 1 && questions[currentQuestionIndex].answered);
+    setButtonEnabled(prevButton, currentQuestionIndex > 0);
 }
 
 function selectItem(selectedLi) {
@@ -863,7 +721,7 @@ function showWarning(message) {
     const warningElement = document.querySelector('.warning');
     warningElement.textContent = message;
     warningElement.style.visibility = 'visible';
-    warningElement.style.opacity = '0'; 
+    warningElement.style.opacity = '0';
 
     warningElement.style.animation = 'slideUpAndDown2 5s ease forwards';
 
@@ -873,56 +731,30 @@ function showWarning(message) {
     }, 3000);
 }
 
-function showLoader(sectionId) {
-    const sections = document.querySelectorAll(`#${sectionId}`);
-    if (sections.length > 1) {
-        const loader = sections[1].querySelector('.loader');
-        if (loader) {
-            loader.style.display = 'flex';
-        } else {
-            console.error(`Loader element not found for section: ${sectionId}`);
-        }
+// The sidebar <li> items share ids with the <section>s, so look the section up explicitly.
+const getSection = sectionId => document.querySelector(`main > section#${sectionId}`);
+
+function setLoader(sectionId, display) {
+    const loader = getSection(sectionId)?.querySelector('.loader');
+    if (loader) {
+        loader.style.display = display;
     } else {
-        console.error(`Section element not found: ${sectionId}`);
+        console.error(`Loader element not found for section: ${sectionId}`);
     }
 }
 
-function hideLoader(sectionId) {
-    const sections = document.querySelectorAll(`#${sectionId}`);
-    if (sections.length > 1) {
-        const loader = sections[1].querySelector('.loader');
-        if (loader) {
-            loader.style.display = 'none';
-        } else {
-            console.error(`Loader element not found for section: ${sectionId}`);
-        }
-    } else {
-        console.error(`Section element not found: ${sectionId}`);
-    }
-}
+const showLoader = sectionId => setLoader(sectionId, 'flex');
+const hideLoader = sectionId => setLoader(sectionId, 'none');
 
-function hideWarning() {
-    const warningElement = document.querySelector('.warning');
-    warningElement.style.display = 'none'; 
-}
-
-function searchTableTests() {
-    const input = document.getElementById('searchInputTests').value.toLowerCase();
-    const rows = document.querySelectorAll("#tests tbody tr");
-    rows.forEach(row => {
-        const isVisible = row.textContent.toLowerCase().includes(input);
-        row.style.display = isVisible ? '' : 'none';
+function searchTable(sectionId, inputId) {
+    const input = document.getElementById(inputId).value.toLowerCase();
+    document.querySelectorAll(`#${sectionId} tbody tr`).forEach(row => {
+        row.style.display = row.textContent.toLowerCase().includes(input) ? '' : 'none';
     });
 }
 
-function searchTableLessons() {
-    const input = document.getElementById('searchInputLessons').value.toLowerCase();
-    const rows = document.querySelectorAll("#lessons tbody tr");
-    rows.forEach(row => {
-        const isVisible = row.textContent.toLowerCase().includes(input);
-        row.style.display = isVisible ? '' : 'none';
-    });
-}
+const searchTableTests = () => searchTable('tests', 'searchInputTests');
+const searchTableLessons = () => searchTable('lessons', 'searchInputLessons');
 
 function filterTableTests(status) {
     const rows = document.querySelectorAll("#tests tbody tr");
@@ -945,7 +777,7 @@ function filterAndSortTableLessons(criteria) {
         } else if (criteria === 'Oldest') {
             return dateA - dateB;
         } else {
-            return 0; 
+            return 0;
         }
     });
 
@@ -957,7 +789,7 @@ function populateTestsTable(tests) {
     tests.sort((a, b) => a.ID - b.ID);
 
     const tbody = document.querySelector("#tests tbody");
-    tbody.innerHTML = ''; 
+    tbody.innerHTML = '';
 
     tests.forEach(test => {
         const row = document.createElement("tr");
@@ -979,16 +811,12 @@ function populateTestsTable(tests) {
 
         // Date
         const dateCell = document.createElement("td");
-        if (test.lastWorkedOn == "Jan 01, 0001") {
-            dateCell.textContent = "N/A";
-        } else {
-            dateCell.textContent =  test.lastWorkedOn;
-        }
+        dateCell.textContent = test.lastWorkedOn === NEVER ? "N/A" : test.lastWorkedOn;
         row.appendChild(dateCell);
 
         // Score
         const scoreCell = document.createElement("td");
-        const answeredQuestions = test.correctAnswers + test.incorrectAnswers;
+        const answeredQuestions = answeredCount(test);
         if (answeredQuestions === 0) {
             scoreCell.textContent = "N/A";
         } else{
@@ -1014,8 +842,8 @@ function populateTestsTable(tests) {
         tbody.appendChild(row);
     });
 
-    initializeTestsInteraction(); 
-    animateRows('tests'); 
+    initializeTestsInteraction();
+    animateRows('tests');
 }
 
 function populateLessonsTable(lessons) {
@@ -1031,7 +859,7 @@ function populateLessonsTable(lessons) {
     });
 
     const tbody = document.querySelector("#lessons tbody");
-    tbody.innerHTML = '';  
+    tbody.innerHTML = '';
 
     lessons.forEach(lesson => {
         const row = document.createElement("tr");
@@ -1053,23 +881,19 @@ function populateLessonsTable(lessons) {
 
         // Date
         const dateCell = document.createElement("td");
-        if (lesson.lastWorkedOn === "Jan 01, 0001") {
-            dateCell.textContent = "N/A";
-        } else {
-            dateCell.textContent = lesson.lastWorkedOn;
-        }
+        dateCell.textContent = lesson.lastWorkedOn === NEVER ? "N/A" : lesson.lastWorkedOn;
 
         row.appendChild(dateCell);
         tbody.appendChild(row);
     });
 
-    initializeLessonsInteraction(); 
+    initializeLessonsInteraction();
     animateRows('lessons');
 }
 
-function initializeTestsDropdown() {
-    const dropdownToggle = document.querySelector('#tests .custom-dropdown-toggle');
-    const dropdownMenu = document.querySelector('#tests .custom-dropdown-menu');
+function initializeDropdown(sectionId) {
+    const dropdownToggle = document.querySelector(`#${sectionId} .custom-dropdown-toggle`);
+    const dropdownMenu = document.querySelector(`#${sectionId} .custom-dropdown-menu`);
 
     dropdownToggle.addEventListener('click', function(event) {
         event.preventDefault();
@@ -1083,122 +907,65 @@ function initializeTestsDropdown() {
     });
 }
 
+// The menu links' inline onclick does the filtering; this only stops href="#" from navigating.
 function initializeLessonFilter() {
     document.querySelectorAll(".custom-dropdown-menu a").forEach(link => {
-        link.addEventListener('click', function(event) {
-            event.preventDefault();
-            const criteria = this.textContent.trim();
-            filterAndSortTableLessons(criteria);
-        });
+        link.addEventListener('click', event => event.preventDefault());
     });
 }
 
-function initializeLessonsDropdown() {
-    const dropdownToggle = document.querySelector('#lessons .custom-dropdown-toggle');
-    const dropdownMenu = document.querySelector('#lessons .custom-dropdown-menu');
-
-    dropdownToggle.addEventListener('click', function(event) {
-        event.preventDefault();
-        dropdownMenu.classList.toggle('active');
-    });
-
-    document.addEventListener('click', function(event) {
-        if (!dropdownToggle.contains(event.target) && !dropdownMenu.contains(event.target)) {
-            dropdownMenu.classList.remove('active');
-        }
-    });
-}
-
-function formatStatusText(status) {
-    switch (status) {
-        case "not-started":
-            return "Not-Started";
-        case "completed":
-            return "Completed";
-        case "in-progress":
-            return "In-Progress";
-        default:
-            return "Not-Started";
-    }
-}
+const STATUS_TEXT = { 'completed': 'Completed', 'in-progress': 'In-Progress' };
+const formatStatusText = status => STATUS_TEXT[status] || 'Not-Started';
 
 function redirectToLogin() {
     localStorage.removeItem('jwt');
-    window.location.href = "/login"; 
+    window.location.href = "/login";
 }
 
 
-async function fetchLessons() {
-    const sections = document.querySelectorAll('#lessons');
-    if (sections.length > 1) {
-        const lessonsSection = sections[1];
-        const lessonsContainer = lessonsSection.querySelector('.lessons-container');
-
-        try {
-            const response = await fetch('https://driveready.org/api/lessons', {
-                headers: {
-                    'Authorization': localStorage.getItem('jwt')
-                }
-            });
-
-            if (response.ok) {
-                lessons = await response.json();
-                populateLessonsTable(lessons);
-                hideLoader('lessons');
-                if (lessonsContainer) {
-                    lessonsContainer.style.display = 'block';
-                } else {
-                    console.error('Lessons container element not found');
-                }
-            } else {
-                const errorData = await response.json();
-                showWarning("Error: " + (errorData.error || "An error occurred while fetching lessons."));
-            }
-        } catch (error) {
-            console.error("Error:", error);
-            showWarning("Error: " + error.message);
+// Fetches a list for the lessons/tests section, renders it and reveals the section.
+async function fetchSectionData(sectionId, render) {
+    const container = getSection(sectionId)?.querySelector(`.${sectionId}-container`);
+    try {
+        const response = await api(`/${sectionId}`);
+        if (!response) return;
+        if (response.ok) {
+            render(await response.json());
+            hideLoader(sectionId);
+            clearSectionError(sectionId);
+            if (container) container.style.display = 'block';
+        } else {
+            const errorData = await response.json().catch(() => ({}));
+            showWarning("Error: " + (errorData.error || `An error occurred while fetching ${sectionId}.`));
+            showSectionError(sectionId, () => fetchSectionData(sectionId, render));
         }
-    } else {
-        console.error('Lessons section element not found');
+    } catch (error) {
+        console.error("Error:", error);
+        showWarning("Error: " + error.message);
+        showSectionError(sectionId, () => fetchSectionData(sectionId, render));
     }
 }
 
+const fetchLessons = () => fetchSectionData('lessons', data => populateLessonsTable(lessons = data));
+const fetchTests = () => fetchSectionData('tests', populateTestsTable);
+
 async function fetchDashboard() {
-    const totalUsersContainer = document.querySelector("#total-users-count");
-    const completesLessonssContainer = document.querySelector("#completed-lessons-count");
-    const activeTestsContainer = document.querySelector("#active-tests-count");
-    const cokmpletedTestsContainer = document.querySelector("#completed-tests-count");
-
     try {
-        // Make all API requests in parallel
-        const [dashboardResponse, lessonsResponse, testsResponse] = await Promise.all([
-            fetch('https://driveready.org/api/dashboard', {
-                headers: { 'Authorization': localStorage.getItem('jwt') }
-            }),
-            fetch('https://driveready.org/api/lessons', {
-                headers: { 'Authorization': localStorage.getItem('jwt') }
-            }),
-            fetch('https://driveready.org/api/tests', {
-                headers: { 'Authorization': localStorage.getItem('jwt') }
-            })
-        ]);
+        const responses = await Promise.all(['/dashboard', '/lessons', '/tests'].map(path => api(path)));
 
-        if (dashboardResponse.ok && lessonsResponse.ok && testsResponse.ok) {
-            const dash = await dashboardResponse.json();
-            const lessons = await lessonsResponse.json();
-            const tests = await testsResponse.json();
+        if (responses.every(response => response && response.ok)) {
+            const [dash, lessons, tests] = await Promise.all(responses.map(response => response.json()));
 
-            // Update dashboard metrics
-            totalUsersContainer.innerText = dash.totalUsers.toLocaleString();
-            completesLessonssContainer.innerText = dash.completedLessons.toLocaleString();
-            activeTestsContainer.innerText = dash.activeTests.toLocaleString();
-            cokmpletedTestsContainer.innerText = dash.completedTests.toLocaleString();
-            
+            document.querySelector("#total-users-count").innerText = dash.totalUsers.toLocaleString();
+            document.querySelector("#completed-lessons-count").innerText = dash.completedLessons.toLocaleString();
+            document.querySelector("#active-tests-count").innerText = dash.activeTests.toLocaleString();
+            document.querySelector("#completed-tests-count").innerText = dash.completedTests.toLocaleString();
+
             // Load all enhanced dashboard data with the fetched data
             loadUserProgress(lessons, tests);
             loadRecentActivity(lessons, tests);
             loadNotifications(lessons, tests);
-            
+
             // Initialize chart after data is loaded
             setTimeout(() => {
                 if (!myChart) {
@@ -1206,24 +973,54 @@ async function fetchDashboard() {
                 }
                 updateChartWithUserData(tests);
             }, 100);
-            
+
             hideLoader('dashboard');
-        } 
+            clearSectionError('dashboard');
+        } else if (responses.every(Boolean)) {
+            showSectionError('dashboard', fetchDashboard);
+        }
     } catch (error) {
         console.error("Error:", error);
+        showSectionError('dashboard', fetchDashboard);
     }
 }
 
-// Enhanced Dashboard Functions
+// Replaces an endless spinner with a message and a retry button.
+function showSectionError(sectionId, retry) {
+    const section = getSection(sectionId);
+    if (!section) return;
+    hideLoader(sectionId);
+    let box = section.querySelector('.section-error');
+    if (!box) {
+        box = document.createElement('div');
+        box.className = 'section-error';
+        box.innerHTML = `
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <p><b>We couldn't load your data.</b></p>
+            <p class="text-sm">Check your connection and try again.</p>
+            <button class="btn btn-primary">Try again</button>`;
+        section.prepend(box);
+    }
+    box.querySelector('button').onclick = () => {
+        box.remove();
+        showLoader(sectionId);
+        retry();
+    };
+}
+
+function clearSectionError(sectionId) {
+    getSection(sectionId)?.querySelector('.section-error')?.remove();
+}
+
+const byRecent = (a, b) => new Date(b.lastWorkedOn) - new Date(a.lastWorkedOn);
+const recentLessons = (lessons, n) => lessons.filter(isStarted).sort(byRecent).slice(0, n);
+const recentTests = (tests, n) => tests.filter(test => test.status === 'completed').sort(byRecent).slice(0, n);
+
 function loadUserProgress(lessons, tests) {
     try {
+            const completedLessons = lessons.filter(isStarted).length;
 
-            // Calculate progress
-            const completedLessons = lessons.filter(lesson => 
-                lesson.lastWorkedOn !== "Jan 01, 0001" && lesson.lastWorkedOn !== "N/A"
-            ).length;
-            
-            const completedTests = tests.filter(test => 
+            const completedTests = tests.filter(test =>
                 test.status === 'completed'
             ).length;
 
@@ -1240,21 +1037,11 @@ function loadUserProgress(lessons, tests) {
             document.getElementById('tests-progress-text').textContent = `${completedTests}/${totalTests} tests`;
 
             // Calculate average score
-            const scoredTests = tests.filter(test => 
-                test.correctAnswers > 0 || test.incorrectAnswers > 0
-            );
-            
-            if (scoredTests.length > 0) {
-                const totalCorrect = scoredTests.reduce((sum, test) => sum + test.correctAnswers, 0);
-                const totalAnsweredQuestions = scoredTests.reduce((sum, test) => 
-                    sum + test.correctAnswers + test.incorrectAnswers, 0
-                );
-                // Note: This calculates average based on answered questions only, not total test questions
-                const averageScore = Math.round((totalCorrect / totalAnsweredQuestions) * 100);
-                document.getElementById('average-score').textContent = `${averageScore}%`;
-            } else {
-                document.getElementById('average-score').textContent = '0%';
-            }
+            // Average over answered questions only; the API doesn't expose total question counts.
+            const totalCorrect = tests.reduce((sum, test) => sum + test.correctAnswers, 0);
+            const totalAnswered = tests.reduce((sum, test) => sum + answeredCount(test), 0);
+            const averageScore = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
+            document.getElementById('average-score').textContent = `${averageScore}%`;
     } catch (error) {
         console.error('Error loading user progress:', error);
     }
@@ -1266,10 +1053,7 @@ function loadRecentActivity(lessons, tests) {
         const activities = [];
 
         // Add recent lessons
-        lessons
-            .filter(lesson => lesson.lastWorkedOn !== "Jan 01, 0001" && lesson.lastWorkedOn !== "N/A")
-            .sort((a, b) => new Date(b.lastWorkedOn) - new Date(a.lastWorkedOn))
-            .slice(0, 3)
+        recentLessons(lessons, 3)
             .forEach(lesson => {
                 activities.push({
                     type: 'lesson',
@@ -1280,17 +1064,11 @@ function loadRecentActivity(lessons, tests) {
             });
 
         // Add recent tests
-        tests
-            .filter(test => test.status === 'completed')
-            .sort((a, b) => new Date(b.lastWorkedOn) - new Date(a.lastWorkedOn))
-            .slice(0, 3)
+        recentTests(tests, 3)
             .forEach(test => {
-                const score = test.correctAnswers + test.incorrectAnswers > 0 
-                    ? Math.round((test.correctAnswers / (test.correctAnswers + test.incorrectAnswers)) * 100)
-                    : 0;
                 activities.push({
                     type: 'test',
-                    title: `Completed Test ${test.ID} (${score}%)`,
+                    title: `Completed Test ${test.ID} (${scorePercent(test)}%)`,
                     date: test.lastWorkedOn,
                     icon: 'fa-clipboard-check'
                 });
@@ -1335,20 +1113,8 @@ function loadRecentActivity(lessons, tests) {
 function loadNotifications(lessons, tests) {
     try {
         const notifications = [];
-        
-        // Generate notifications based on recent activity
-        const recentLessons = lessons
-            .filter(lesson => lesson.lastWorkedOn !== "Jan 01, 0001" && lesson.lastWorkedOn !== "N/A")
-            .sort((a, b) => new Date(b.lastWorkedOn) - new Date(a.lastWorkedOn))
-            .slice(0, 3);
 
-        const recentTests = tests
-            .filter(test => test.status === 'completed')
-            .sort((a, b) => new Date(b.lastWorkedOn) - new Date(a.lastWorkedOn))
-            .slice(0, 2);
-
-        // Add lesson completion notifications
-        recentLessons.forEach(lesson => {
+        recentLessons(lessons, 3).forEach(lesson => {
             notifications.push({
                 type: 'lesson',
                 title: `Lesson ${lesson.ID} completed!`,
@@ -1360,10 +1126,8 @@ function loadNotifications(lessons, tests) {
         });
 
         // Add test completion notifications
-        recentTests.forEach(test => {
-            const score = test.correctAnswers + test.incorrectAnswers > 0 
-                ? Math.round((test.correctAnswers / (test.correctAnswers + test.incorrectAnswers)) * 100)
-                : 0;
+        recentTests(tests, 2).forEach(test => {
+            const score = scorePercent(test);
             notifications.push({
                 type: 'test',
                 title: `Test ${test.ID} completed!`,
@@ -1383,7 +1147,7 @@ function loadNotifications(lessons, tests) {
 
         // Update notification list
         const notificationList = document.getElementById('notification-list');
-        
+
         if (notifications.length === 0) {
             notificationList.innerHTML = `
                 <div class="notification-item">
@@ -1414,18 +1178,13 @@ function loadNotifications(lessons, tests) {
     }
 }
 
-function refreshDashboard() {
-    showLoader('dashboard');
-    fetchDashboard();
-}
-
 // View Toggle Functions
 async function toggleView(section, viewType) {
     const tableContainer = document.querySelector(`#${section} .table-container`);
     const gridContainer = document.querySelector(`#${section}-grid`);
     const listBtn = document.querySelector(`#list-view-${section}`);
     const gridBtn = document.querySelector(`#grid-view-${section}`);
-    
+
     if (viewType === 'list') {
         tableContainer.style.display = 'block';
         gridContainer.style.display = 'none';
@@ -1436,7 +1195,7 @@ async function toggleView(section, viewType) {
         gridContainer.style.display = 'block';
         listBtn.classList.remove('active');
         gridBtn.classList.add('active');
-        
+
         // Populate grid if not already populated
         if (section === 'lessons' && lessons.length > 0) {
             populateLessonsGrid();
@@ -1449,17 +1208,15 @@ async function toggleView(section, viewType) {
 function populateLessonsGrid() {
     const gridContent = document.getElementById('lessons-grid-content');
     gridContent.innerHTML = '';
-    
+
     lessons.forEach(lesson => {
         const card = document.createElement('div');
-        const isCompleted = lesson.lastWorkedOn !== "Jan 01, 0001" && lesson.lastWorkedOn !== "N/A";
-        const isNotStarted = lesson.lastWorkedOn === "Jan 01, 0001" || lesson.lastWorkedOn === "N/A";
-        
-        card.className = `lesson-card ${isCompleted ? 'completed' : ''}`;
+        const started = isStarted(lesson);
+        card.className = `lesson-card ${started ? 'completed' : ''}`;
         card.onclick = () => fetchLesson(lesson.ID);
-        
-        const date = isNotStarted ? "Not started" : lesson.lastWorkedOn;
-        
+
+        const date = started ? lesson.lastWorkedOn : "Not started";
+
         card.innerHTML = `
             <h4>Lesson ${lesson.ID}</h4>
             <p><strong>${lesson.name}</strong></p>
@@ -1468,7 +1225,7 @@ function populateLessonsGrid() {
                 <span class="lesson-date">${date}</span>
             </div>
         `;
-        
+
         gridContent.appendChild(card);
     });
 }
@@ -1476,36 +1233,33 @@ function populateLessonsGrid() {
 async function populateTestsGrid() {
     const gridContent = document.getElementById('tests-grid-content');
     gridContent.innerHTML = '';
-    
+
     // Always fetch fresh tests data to ensure consistency with table view
     try {
-        const response = await fetch('https://driveready.org/api/tests', {
-            headers: { 'Authorization': localStorage.getItem('jwt') }
-        });
+        const response = await api('/tests');
+        if (!response) return;
         if (response.ok) {
             const testsData = await response.json();
-            
+
             // Sort tests numerically by ID to match list view sorting
             testsData.sort((a, b) => a.ID - b.ID);
-    
+
             testsData.forEach(test => {
                 const card = document.createElement('div');
                 const isCompleted = test.status === 'completed';
                 card.className = `test-card ${isCompleted ? 'completed' : ''}`;
                 card.onclick = () => fetchTestQuestions(test.ID);
-                
-                const date = test.lastWorkedOn === "Jan 01, 0001" ? "Not started" : test.lastWorkedOn;
-                const answeredQuestions = test.correctAnswers + test.incorrectAnswers;
-                // Note: This calculation is based on answered questions only, not total test questions
-                // The API doesn't provide total question count, so we show score based on answered questions
-                const score = answeredQuestions > 0 ? Math.round((test.correctAnswers / answeredQuestions) * 100) : 0;
-                
+
+                const date = test.lastWorkedOn === NEVER ? "Not started" : test.lastWorkedOn;
+                const answeredQuestions = answeredCount(test);
+                const score = scorePercent(test);
+
                 let scoreClass = 'low';
                 if (score >= 80) scoreClass = 'high';
                 else if (score >= 60) scoreClass = 'medium';
-                
-                const statusClass = test.status ? test.status.toLowerCase().replace('-', '-') : 'not-started';
-                
+
+                const statusClass = test.status ? test.status.toLowerCase() : 'not-started';
+
                 card.innerHTML = `
                     <h4>Test ${test.ID}</h4>
                     <p><strong>${test.name}</strong></p>
@@ -1518,7 +1272,7 @@ async function populateTestsGrid() {
                         </div>
                     </div>
                 `;
-                
+
                 gridContent.appendChild(card);
             });
         } else {
@@ -1526,39 +1280,6 @@ async function populateTestsGrid() {
         }
     } catch (error) {
         console.error('Error fetching tests data:', error);
-    }
-}
-
-async function fetchTests() {
-    const sections = document.querySelectorAll('#tests');
-    if (sections.length > 1) {
-        const testsSection = sections[1];
-        const testsContainer = testsSection.querySelector('.tests-container');
-
-        try {
-            const response = await fetch('https://driveready.org/api/tests', {
-                headers: {
-                    'Authorization': localStorage.getItem('jwt')
-                }
-            });
-
-            if (response.ok) {
-                const tests = await response.json();
-                populateTestsTable(tests);
-                hideLoader('tests');
-                if (testsContainer) {
-                    testsContainer.style.display = 'block';
-                } 
-            } else {
-                const errorData = await response.json();
-                showWarning("Error: " + (errorData.error || "An error occurred while fetching lessons."));
-            }
-        } catch (error) {
-            console.error("Error:", error);
-            showWarning("Error: " + error.message);
-        }
-    } else {
-        console.error('Lessons section element not found');
     }
 }
 
@@ -1573,8 +1294,8 @@ function initializeChart() {
 
     const ctx = chartElement.getContext('2d');
     const gradient = ctx.createLinearGradient(0, 0, 0, 400);
-gradient.addColorStop(0, 'rgba(72, 145, 255, 0.5)'); 
-gradient.addColorStop(1, 'rgba(72, 145, 255, 0)'); 
+gradient.addColorStop(0, 'rgba(72, 145, 255, 0.5)');
+gradient.addColorStop(1, 'rgba(72, 145, 255, 0)');
 
     // Destroy existing chart if it exists
     if (myChart) {

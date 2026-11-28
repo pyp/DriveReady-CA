@@ -2574,3 +2574,458 @@ tbody tr:last-child td:last-child {
   }
 }
 
+
+/* =========================================================
+   Renovation (2026-11) — shared surfaces, sticky footer,
+   home/about/blog/auth refresh. Later rules override above.
+   ========================================================= */
+:root {
+  --radius: 14px;
+  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.06), 0 1px 3px rgba(17, 24, 39, 0.08);
+  --shadow-md: 0 8px 24px rgba(17, 24, 39, 0.10);
+  --border: #e6e8ee;
+}
+
+/* Sticky footer: pages with a footer fill the viewport and push it down. */
+body:has(> footer.footer) {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+body > footer.footer {
+  margin-top: auto;
+}
+
+/* Calmer, consistent hover for every button */
+.btn {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.btn:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+.section-heading {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.section-subheading {
+  color: var(--text-color);
+  margin-bottom: 40px;
+}
+
+/* Home: lesson cards */
+.lessons .lesson-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 28px;
+  cursor: default;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lessons .lesson-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-md);
+}
+
+.lessons .lesson-card b {
+  font-size: 1.15rem;
+}
+
+.lessons .lesson-level {
+  width: fit-content;
+  display: block;
+  padding: 4px 12px;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.lessons .lesson-information-grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+.lessons .lesson-grid-item p {
+  margin-top: 4px;
+}
+
+/* Testimonials */
+.testimonials .card {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Home: free banner (replaces the pricing table) — flat tiles matching the hero */
+.free-banner {
+  padding: 60px 0;
+}
+
+.free-banner-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 20px;
+}
+
+.free-banner-card {
+  background: var(--light-color);
+  border-radius: 20px;
+  padding: 40px;
+}
+
+.free-banner-card h3 {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.free-banner-card p {
+  color: var(--text-color);
+}
+
+.free-banner-list {
+  margin: 20px 0 28px;
+}
+
+.free-banner-list li {
+  margin-bottom: 8px;
+}
+
+.free-banner-list i {
+  color: var(--primary-color);
+  margin-right: 10px;
+}
+
+.free-banner-price {
+  background: var(--dark-color);
+  color: #fff;
+  border-radius: 20px;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.free-banner-amount {
+  font-size: 4.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.free-banner-forever {
+  color: #f6cf4a; /* the hero's dashed-road yellow */
+  font-size: 1.4rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.free-banner-price p {
+  color: #bbb;
+}
+
+/* About */
+.about-us {
+  padding-bottom: 60px;
+}
+
+.about-lead {
+  max-width: 720px;
+  margin: 10px auto 0;
+  color: var(--text-color);
+}
+
+.about-us .team-members {
+  margin: 50px 0;
+}
+
+.offer-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin: 30px 0 50px;
+}
+
+.offer-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 24px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.offer-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-md);
+}
+
+.offer-card i {
+  font-size: 1.4rem;
+  color: var(--primary-color);
+  background: #eaf2ff;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+}
+
+.offer-card h3 {
+  font-size: 1.05rem;
+  margin-bottom: 6px;
+}
+
+.offer-card p {
+  color: var(--text-color);
+  font-size: 0.95rem;
+}
+
+.about-us .about-content {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.about-us .about-content h2 {
+  font-weight: 600;
+  margin: 24px 0 6px;
+}
+
+.about-us .about-content .btn {
+  margin-top: 24px;
+}
+
+/* Blog */
+.blog {
+  padding-bottom: 60px;
+}
+
+.card-surface {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 32px;
+  margin-top: 30px;
+}
+
+.card-surface.blog-post {
+  padding: 0 0 32px;
+  overflow: hidden;
+}
+
+.blog-post > :not(.blog-cover) {
+  margin-left: 32px;
+  margin-right: 32px;
+}
+
+.blog-cover img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 21 / 9;
+  object-fit: cover;
+}
+
+.blog-cover figcaption {
+  font-size: 0.75rem;
+  color: #888;
+  padding: 6px 32px 0;
+}
+
+.blog-cover figcaption a {
+  color: #888;
+  text-decoration: underline;
+}
+
+.blog-post h2 {
+  margin-top: 20px;
+}
+
+/* Footer */
+.footer-social i {
+  color: #fff;
+}
+
+/* Login / Register: split layout */
+.auth-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
+  height: auto;
+}
+
+.auth-pitch {
+  color: #fff;
+  padding: 40px 56px;
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-logo img {
+  width: 170px;
+  background: #fff;
+  padding: 6px 20px;
+  border-radius: 45px;
+}
+
+.auth-pitch-body {
+  margin: auto 0;
+  max-width: 440px;
+}
+
+.auth-pitch h1 {
+  font-size: 2.6rem;
+  line-height: 1.15;
+  margin-bottom: 14px;
+}
+
+.auth-pitch p {
+  font-size: 1.1rem;
+  opacity: 0.9;
+  margin-bottom: 24px;
+}
+
+.auth-pitch li {
+  margin-bottom: 10px;
+}
+
+.auth-pitch li i {
+  margin-right: 10px;
+}
+
+.auth-panel {
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+}
+
+.auth-panel .login-form,
+.auth-panel .register-form {
+  position: static;
+  transform: none;
+  box-shadow: none;
+  width: 100%;
+  max-width: 420px;
+  padding: 0;
+}
+
+.auth-panel .login-content,
+.auth-panel .register-content {
+  margin-top: 0;
+}
+
+.auth-panel h2 {
+  font-size: 1.8rem;
+  margin-bottom: 16px;
+}
+
+.auth-panel .input-group {
+  margin-bottom: 12px;
+}
+
+.auth-panel .input-group input:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(72, 145, 255, 0.2);
+}
+
+/* Reserve the captcha's space and say it's loading until the widget appears. */
+#captcha-box {
+  min-height: 78px;
+  margin: 10px 0;
+  display: flex;
+  align-items: center;
+}
+
+#captcha-box:not(:has(iframe))::before {
+  content: attr(data-loading);
+  font-size: 0.85rem;
+  color: #888;
+  border: 1px dashed #ccc;
+  border-radius: 6px;
+  padding: 26px 16px;
+  width: 100%;
+  max-width: 303px;
+}
+
+/* Dashboard: error state when data can't load */
+.section-error {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-color);
+}
+
+.section-error i {
+  font-size: 2rem;
+  color: #f44336;
+  margin-bottom: 12px;
+}
+
+.section-error .btn {
+  margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .offer-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .free-banner-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .free-banner-card,
+  .free-banner-price {
+    padding: 32px 24px;
+  }
+
+  .auth-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-pitch {
+    padding: 24px;
+  }
+
+  .auth-pitch-body {
+    margin: 24px 0 0;
+  }
+
+  .auth-pitch h1 {
+    font-size: 1.8rem;
+  }
+
+  .auth-pitch ul {
+    display: none;
+  }
+
+  .auth-panel {
+    border-radius: 20px 20px 0 0;
+  }
+}
+
+@media (max-width: 500px) {
+  .offer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Avatar placeholder until a memoji is supplied */
+.team-initials {
+  display: inline-grid;
+  place-items: center;
+  background: var(--light-color);
+  color: var(--primary-color);
+  font-size: 2.6rem;
+  font-weight: 600;
+}
+
+/* memoji_michael.png has extra padding around the face; scale it to match the others */
+.team-photo-zoom {
+  transform: scale(1.2);
+}

@@ -5,7 +5,6 @@ document.addEventListener('DOMContentLoaded', function() {
         button.addEventListener('click', function(event) {
             event.preventDefault();
             const post = button.closest('.blog-post');
-            const shortText = post.querySelector('.short-text');
             const fullText = post.querySelector('.full-text');
 
             if (!fullText.classList.contains('show')) {
