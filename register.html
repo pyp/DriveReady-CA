@@ -10,16 +10,29 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" integrity="sha512-z3gLpd7yknf1YoNbCzqRKc4qyor8gaKU1qmn+CShxbuBusANI9QpRohGBreCFkKxLhei6S9CQXFEbbKuqLg0DA==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="css/style.css">
     <link rel="shortcut icon" href="images/favicon.ico" type="image/x-icon">
+    <script src="js/common.js" defer></script>
     <script src="js/register.js" defer></script>
     <script src="https://js.hcaptcha.com/1/api.js" async defer></script>
 </head>
 <body>
-    <div class="register-container">
-        <a href="/">
-            <img src="images/logo.png" alt="logo" style="width: 150px; background-color: #fff; padding: 0 20px; border-radius: 45px; margin: 10px;" />
-        </a>
+    <div class="register-container auth-layout">
+        <aside class="auth-pitch">
+            <a href="/" class="auth-logo">
+                <img src="images/logo.png" alt="DriveReady home" />
+            </a>
+            <div class="auth-pitch-body">
+                <h1>Get permit-ready</h1>
+                <p>Create your free account and start your first lesson in minutes.</p>
+                <ul>
+                    <li><i class="fas fa-check"></i>Lessons built for the California permit test</li>
+                    <li><i class="fas fa-check"></i>Practice tests with explanations</li>
+                    <li><i class="fas fa-check"></i>Free, with no credit card</li>
+                </ul>
+            </div>
+        </aside>
+        <main class="auth-panel">
         <div class="register-form">
-            <div class="register-content"> 
+            <div class="register-content">
                 <div class="text-center">
                     <h2 style="font-weight: 500;">Register</h2>
                 </div>
@@ -48,14 +61,14 @@
                     </div>
                     <div class="input-group-check text-secondary">
                         <input type="checkbox" id="terms" name="terms" required>
-                        <label class="text-secondary" for="terms">I accept the 
+                        <label class="text-secondary" for="terms">I accept the
                             <a href="/terms">
                                 <u>terms of service</u>
                             </a>
                         </label>
                     </div>
                     <input type="hidden" id="hCaptchaAnswer" name="hCaptchaAnswer">
-                    <div id="captcha-box">
+                    <div id="captcha-box" data-loading="Loading captcha…">
                         <div class="h-captcha" data-sitekey="0118945c-0ffe-4032-8a6e-52904f344984" data-callback="onCaptchaSolved"></div>
                     </div>
                     <button type="submit" class="btn btn-card">Register</button>
@@ -69,6 +82,7 @@
                 </div>
             </div>
         </div>
+        </main>
     </div>
 </body>
 </html>
